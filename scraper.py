@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Scraper for Jedźmy Razem (Myszków) KiedyPrzyjedzie.pl API
-Converts live API data into static GTFS feed.
+Converts timetable API data into static GTFS feed.
 """
 
 import json
@@ -16,7 +16,10 @@ from urllib.request import urlopen
 from urllib.error import URLError
 
 API_BASE = "https://jedzmyrazem.kiedyprzyjedzie.pl"
-MAX_STOPS_TO_QUERY = 50  # Limit to avoid overwhelming the API
+MAX_STOPS_TO_QUERY = None  # Query all stops (set to number to limit)
+MAX_TRIPS_PER_STOP = 100  # Limit trips per stop
+STOP_RATE_LIMIT = 0.2  # Seconds between stop queries
+TRIP_RATE_LIMIT = 0.05  # Seconds between trip queries
 
 
 def fetch_json(url, max_retries=3):
@@ -55,75 +58,104 @@ def load_stops(work_dir):
     return stops
 
 
-def fetch_directions_and_routes(stops):
-    """Fetch route/direction data from a sample of stops."""
+def fetch_timetables_and_trips(stops):
+    """Fetch timetable data and trip information from stops."""
     routes = {}
-    directions = {}
+    trips = {}
+    trip_stop_times = {}
     
-    print(f"Sampling {min(MAX_STOPS_TO_QUERY, len(stops))} stops for route discovery...")
+    today = date.today()
+    query_date = today.strftime('%Y-%m-%d')
     
-    stop_ids = list(stops.keys())[:MAX_STOPS_TO_QUERY]
+    stop_ids = list(stops.keys())
+    if MAX_STOPS_TO_QUERY:
+        stop_ids = stop_ids[:MAX_STOPS_TO_QUERY]
+    
+    print(f"Fetching timetables from {len(stop_ids)} stops...")
+    
+    trip_ids_seen = set()
     
     for i, stop_id in enumerate(stop_ids, 1):
-        if i % 10 == 0:
-            print(f"  Processed {i}/{len(stop_ids)} stops...")
+        if i % 50 == 0:
+            print(f"  Processed {i}/{len(stop_ids)} stops, found {len(trip_ids_seen)} trips, {len(routes)} routes...")
         
         try:
-            url = f"{API_BASE}/api/departures/{stop_id}"
+            # Fetch timetable for this stop (all lines with "NA")
+            url = f"{API_BASE}/api/timetable/{stop_id}/NA?date={query_date}"
             data = fetch_json(url)
             
-            if not data:
+            if not data or 'departures' not in data:
                 continue
             
-            # Extract routes from departures
-            for departure in data.get('rows', []):
-                line_name = departure.get('line_name')
-                vehicle_type = departure.get('vehicle_type', 0)
-                direction_id = str(departure.get('direction_id', ''))
+            # Extract route info
+            main_direction = data.get('main_direction', {}).get('name', '')
+            
+            # Process each departure to collect trip IDs
+            for departure in data['departures'][:MAX_TRIPS_PER_STOP]:
+                line = departure.get('line', '')
+                trip_id = departure.get('trip_id')
                 
-                if line_name and line_name not in routes:
-                    routes[line_name] = {
-                        'route_id': line_name,
-                        'route_short_name': line_name,
-                        'route_long_name': f"Linia {line_name}",
-                        'route_type': str(vehicle_type_to_gtfs(vehicle_type)),
+                if not trip_id or trip_id in trip_ids_seen:
+                    continue
+                
+                trip_ids_seen.add(trip_id)
+                
+                # Add route if new
+                if line and line not in routes:
+                    routes[line] = {
+                        'route_id': line,
+                        'route_short_name': line,
+                        'route_long_name': f"Linia {line}",
+                        'route_type': '3',  # Bus
                         'agency_id': 'JR'
                     }
                 
-                # Store direction info
-                if direction_id and direction_id not in directions:
-                    direction_name = data['directions'].get(direction_id, '')
-                    if direction_name:
-                        directions[direction_id] = {
-                            'line_name': line_name,
-                            'headsign': direction_name
-                        }
+                # Fetch full trip data
+                stop_index = departure.get('index', 0)
+                try:
+                    trip_url = f"{API_BASE}/api/trip/{trip_id}/{stop_index}"
+                    trip_data = fetch_json(trip_url)
+                    
+                    if trip_data and 'times' in trip_data:
+                        times = trip_data['times']
+                        if times:
+                            # Store trip
+                            trips[trip_id] = {
+                                'route_id': line,
+                                'service_id': 'DAILY',
+                                'trip_id': str(trip_id),
+                                'trip_headsign': times[-1]['stop_name'] if times else main_direction,
+                                'direction_id': '0'
+                            }
+                            
+                            # Store stop times
+                            trip_stop_times[trip_id] = []
+                            for stop_time in times:
+                                trip_stop_times[trip_id].append({
+                                    'trip_id': str(trip_id),
+                                    'arrival_time': stop_time['departure_time'] + ':00',
+                                    'departure_time': stop_time['departure_time'] + ':00',
+                                    'stop_id': stop_time['place_id'],
+                                    'stop_sequence': str(stop_time['index'])
+                                })
+                    
+                    time.sleep(TRIP_RATE_LIMIT)  # Rate limiting for trip queries
+                    
+                except Exception as e:
+                    print(f"  Error fetching trip {trip_id}: {e}")
+                    continue
             
-            time.sleep(0.1)  # Rate limiting
+            time.sleep(STOP_RATE_LIMIT)  # Rate limiting between stops
             
         except Exception as e:
-            print(f"  Error fetching {stop_id}: {e}")
+            print(f"  Error fetching timetable for {stop_id}: {e}")
             continue
     
-    print(f"Discovered {len(routes)} routes and {len(directions)} directions")
-    return routes, directions
+    print(f"Discovered {len(routes)} routes, {len(trips)} trips with {sum(len(st) for st in trip_stop_times.values())} stop times")
+    return routes, trips, trip_stop_times
 
 
-def vehicle_type_to_gtfs(vehicle_type):
-    """Convert KiedyPrzyjedzie vehicle type to GTFS route_type."""
-    type_map = {
-        0: 3,   # bus
-        1: 3,   # electric bus (still bus in GTFS)
-        2: 11,  # trolleybus
-        3: 3,   # minibus
-        4: 0,   # tram
-        5: 4,   # ferry
-        7: 2,   # train
-    }
-    return type_map.get(vehicle_type, 3)
-
-
-def write_gtfs(work_dir, stops, routes):
+def write_gtfs(work_dir, stops, routes, trips, trip_stop_times):
     """Write GTFS files."""
     gtfs_dir = Path(work_dir) / "gtfs"
     gtfs_dir.mkdir(exist_ok=True)
@@ -187,17 +219,28 @@ def write_gtfs(work_dir, stops, routes):
             'feed_version': today.strftime('%Y%m%d')
         })
     
-    # trips.txt and stop_times.txt - Empty stubs
-    # (Real-time only API, no static schedules available)
+    # trips.txt
     with open(gtfs_dir / "trips.txt", 'w', newline='', encoding='utf-8-sig') as f:
-        writer = csv.DictWriter(f, fieldnames=['route_id', 'service_id', 'trip_id', 'trip_headsign', 'direction_id'])
+        fieldnames = ['route_id', 'service_id', 'trip_id', 'trip_headsign', 'direction_id']
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
+        for trip in sorted(trips.values(), key=lambda x: x['trip_id']):
+            writer.writerow(trip)
     
+    # stop_times.txt
     with open(gtfs_dir / "stop_times.txt", 'w', newline='', encoding='utf-8-sig') as f:
-        writer = csv.DictWriter(f, fieldnames=['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'])
+        fieldnames = ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence']
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
+        for trip_id in sorted(trip_stop_times.keys(), key=lambda x: int(x) if str(x).isdigit() else 0):
+            for stop_time in trip_stop_times[trip_id]:
+                writer.writerow(stop_time)
     
     print(f"GTFS files written to {gtfs_dir}")
+    print(f"  Stops: {len(stops)}")
+    print(f"  Routes: {len(routes)}")
+    print(f"  Trips: {len(trips)}")
+    print(f"  Stop times: {sum(len(st) for st in trip_stop_times.values())}")
 
 
 def main():
@@ -211,11 +254,11 @@ def main():
     stops = load_stops(work_dir)
     print(f"Loaded {len(stops)} stops")
     
-    print("Fetching route information...")
-    routes, directions = fetch_directions_and_routes(stops)
+    print("Fetching timetables and trip data...")
+    routes, trips, trip_stop_times = fetch_timetables_and_trips(stops)
     
     print("Writing GTFS files...")
-    write_gtfs(work_dir, stops, routes)
+    write_gtfs(work_dir, stops, routes, trips, trip_stop_times)
     
     print("Done!")
 
