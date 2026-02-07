@@ -9,6 +9,7 @@ import csv
 import sys
 import os
 import time
+import hashlib
 from pathlib import Path
 from collections import defaultdict
 from datetime import date, timedelta
@@ -20,21 +21,49 @@ MAX_STOPS_TO_QUERY = None  # Query all stops (set to number to limit)
 MAX_TRIPS_PER_STOP = 100  # Limit trips per stop
 STOP_RATE_LIMIT = 0.2  # Seconds between stop queries
 TRIP_RATE_LIMIT = 0.05  # Seconds between trip queries
+CACHE_TTL_SECONDS = 24 * 60 * 60  # Cache API responses for 24 hours
 
 
-def fetch_json(url, max_retries=3):
-    """Fetch JSON from URL with retry logic."""
+def cache_file_path(cache_dir, url):
+    """Build a stable cache path for a URL."""
+    url_hash = hashlib.sha256(url.encode('utf-8')).hexdigest()
+    return cache_dir / f"{url_hash}.json"
+
+
+def fetch_json(url, max_retries=3, cache_dir=None, use_cache=True):
+    """Fetch JSON from URL with retry logic and optional caching."""
+    cache_path = None
+    if cache_dir and use_cache:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_path = cache_file_path(cache_dir, url)
+        if cache_path.exists():
+            age_seconds = time.time() - cache_path.stat().st_mtime
+            if age_seconds <= CACHE_TTL_SECONDS:
+                try:
+                    with open(cache_path, 'r', encoding='utf-8') as f:
+                        return json.load(f), True
+                except (OSError, json.JSONDecodeError):
+                    pass
+
     for attempt in range(max_retries):
         try:
             with urlopen(url, timeout=30) as response:
-                return json.loads(response.read().decode('utf-8'))
+                payload = response.read().decode('utf-8')
+                data = json.loads(payload)
+                if cache_path:
+                    try:
+                        with open(cache_path, 'w', encoding='utf-8') as f:
+                            f.write(payload)
+                    except OSError:
+                        pass
+                return data, False
         except (URLError, TimeoutError) as e:
             if attempt < max_retries - 1:
                 print(f"  Retry {attempt + 1}/{max_retries} after error: {e}")
                 time.sleep(2)
             else:
                 raise
-    return None
+    return None, False
 
 
 def load_stops(work_dir):
@@ -58,7 +87,7 @@ def load_stops(work_dir):
     return stops
 
 
-def fetch_timetables_and_trips(stops):
+def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True):
     """Fetch timetable data and trip information from stops."""
     routes = {}
     trips = {}
@@ -82,7 +111,7 @@ def fetch_timetables_and_trips(stops):
         try:
             # Fetch timetable for this stop (all lines with "NA")
             url = f"{API_BASE}/api/timetable/{stop_id}/NA?date={query_date}"
-            data = fetch_json(url)
+            data, timetable_cached = fetch_json(url, cache_dir=cache_dir, use_cache=use_cache)
             
             if not data or 'departures' not in data:
                 continue
@@ -114,7 +143,7 @@ def fetch_timetables_and_trips(stops):
                 stop_index = departure.get('index', 0)
                 try:
                     trip_url = f"{API_BASE}/api/trip/{trip_id}/{stop_index}"
-                    trip_data = fetch_json(trip_url)
+                    trip_data, trip_cached = fetch_json(trip_url, cache_dir=cache_dir, use_cache=use_cache)
                     
                     if trip_data and 'times' in trip_data:
                         times = trip_data['times']
@@ -139,13 +168,15 @@ def fetch_timetables_and_trips(stops):
                                     'stop_sequence': str(stop_time['index'])
                                 })
                     
-                    time.sleep(TRIP_RATE_LIMIT)  # Rate limiting for trip queries
+                    if not trip_cached:
+                        time.sleep(TRIP_RATE_LIMIT)  # Rate limiting for trip queries
                     
                 except Exception as e:
                     print(f"  Error fetching trip {trip_id}: {e}")
                     continue
             
-            time.sleep(STOP_RATE_LIMIT)  # Rate limiting between stops
+            if not timetable_cached:
+                time.sleep(STOP_RATE_LIMIT)  # Rate limiting between stops
             
         except Exception as e:
             print(f"  Error fetching timetable for {stop_id}: {e}")
@@ -243,19 +274,40 @@ def write_gtfs(work_dir, stops, routes, trips, trip_stop_times):
     print(f"  Stop times: {sum(len(st) for st in trip_stop_times.values())}")
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: scraper.py <work_dir>")
+def parse_args(argv):
+    """Parse CLI args and return (work_dir, use_cache)."""
+    work_dir = None
+    use_cache = True
+    for arg in argv:
+        if arg == "--no-cache":
+            use_cache = False
+        elif arg.startswith("-"):
+            print("Usage: scraper.py [--no-cache] <work_dir>")
+            sys.exit(1)
+        else:
+            work_dir = arg
+
+    if not work_dir:
+        print("Usage: scraper.py [--no-cache] <work_dir>")
         sys.exit(1)
-    
-    work_dir = sys.argv[1]
+
+    return work_dir, use_cache
+
+
+def main():
+    work_dir, use_cache = parse_args(sys.argv[1:])
+    cache_dir = Path(work_dir) / "cache"
     
     print("Loading stops...")
     stops = load_stops(work_dir)
     print(f"Loaded {len(stops)} stops")
     
     print("Fetching timetables and trip data...")
-    routes, trips, trip_stop_times = fetch_timetables_and_trips(stops)
+    routes, trips, trip_stop_times = fetch_timetables_and_trips(
+        stops,
+        cache_dir=cache_dir,
+        use_cache=use_cache,
+    )
     
     print("Writing GTFS files...")
     write_gtfs(work_dir, stops, routes, trips, trip_stop_times)
