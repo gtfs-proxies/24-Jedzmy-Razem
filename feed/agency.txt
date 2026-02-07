@@ -1,0 +1,2 @@
+﻿agency_id,agency_name,agency_url,agency_timezone,agency_lang
+JR,Jedźmy Razem,https://jedzmyrazem.kiedyprzyjedzie.pl,Europe/Warsaw,pl
