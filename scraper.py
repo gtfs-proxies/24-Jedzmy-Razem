@@ -31,7 +31,7 @@ def cache_file_path(cache_dir, url):
 
 
 def fetch_json(url, max_retries=3, cache_dir=None, use_cache=True):
-    """Fetch JSON from URL with retry logic and optional caching."""
+    """Fetch JSON from URL with retry logic and optional caching. Returns (data, is_cache_hit)."""
     cache_path = None
     if cache_dir and use_cache:
         cache_dir.mkdir(parents=True, exist_ok=True)
@@ -87,14 +87,17 @@ def load_stops(work_dir):
     return stops
 
 
-def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True):
+def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True, query_date=None):
     """Fetch timetable data and trip information from stops."""
     routes = {}
     trips = {}
     trip_stop_times = {}
+    cache_hits = 0
+    cache_misses = 0
     
-    today = date.today()
-    query_date = today.strftime('%Y-%m-%d')
+    if query_date is None:
+        today = date.today()
+        query_date = today.strftime('%Y-%m-%d')
     
     stop_ids = list(stops.keys())
     if MAX_STOPS_TO_QUERY:
@@ -112,6 +115,11 @@ def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True):
             # Fetch timetable for this stop (all lines with "NA")
             url = f"{API_BASE}/api/timetable/{stop_id}/NA?date={query_date}"
             data, timetable_cached = fetch_json(url, cache_dir=cache_dir, use_cache=use_cache)
+            
+            if timetable_cached:
+                cache_hits += 1
+            else:
+                cache_misses += 1
             
             if not data or 'departures' not in data:
                 continue
@@ -144,6 +152,11 @@ def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True):
                 try:
                     trip_url = f"{API_BASE}/api/trip/{trip_id}/{stop_index}"
                     trip_data, trip_cached = fetch_json(trip_url, cache_dir=cache_dir, use_cache=use_cache)
+                    
+                    if trip_cached:
+                        cache_hits += 1
+                    else:
+                        cache_misses += 1
                     
                     if trip_data and 'times' in trip_data:
                         times = trip_data['times']
@@ -182,6 +195,9 @@ def fetch_timetables_and_trips(stops, cache_dir=None, use_cache=True):
             print(f"  Error fetching timetable for {stop_id}: {e}")
             continue
     
+    total_requests = cache_hits + cache_misses
+    cache_pct = round(100 * cache_hits / total_requests) if total_requests > 0 else 0
+    print(f"Cache: {cache_hits}/{total_requests} hits ({cache_pct}%)")
     print(f"Discovered {len(routes)} routes, {len(trips)} trips with {sum(len(st) for st in trip_stop_times.values())} stop times")
     return routes, trips, trip_stop_times
 
@@ -275,28 +291,44 @@ def write_gtfs(work_dir, stops, routes, trips, trip_stop_times):
 
 
 def parse_args(argv):
-    """Parse CLI args and return (work_dir, use_cache)."""
+    """Parse CLI args and return (work_dir, use_cache, days_ahead, explicit_date)."""
     work_dir = None
     use_cache = True
+    days_ahead = 0
+    explicit_date = None
     for arg in argv:
         if arg == "--no-cache":
             use_cache = False
+        elif arg.startswith("--days-ahead="):
+            value = arg.split("=", 1)[1]
+            try:
+                days_ahead = int(value)
+            except ValueError:
+                print("Usage: scraper.py [--no-cache] [--days-ahead=N] [--date=YYYY-MM-DD] <work_dir>")
+                sys.exit(1)
+        elif arg.startswith("--date="):
+            explicit_date = arg.split("=", 1)[1]
         elif arg.startswith("-"):
-            print("Usage: scraper.py [--no-cache] <work_dir>")
+            print("Usage: scraper.py [--no-cache] [--days-ahead=N] [--date=YYYY-MM-DD] <work_dir>")
             sys.exit(1)
         else:
             work_dir = arg
 
     if not work_dir:
-        print("Usage: scraper.py [--no-cache] <work_dir>")
+        print("Usage: scraper.py [--no-cache] [--days-ahead=N] [--date=YYYY-MM-DD] <work_dir>")
         sys.exit(1)
 
-    return work_dir, use_cache
+    return work_dir, use_cache, days_ahead, explicit_date
 
 
 def main():
-    work_dir, use_cache = parse_args(sys.argv[1:])
+    work_dir, use_cache, days_ahead, explicit_date = parse_args(sys.argv[1:])
     cache_dir = Path(work_dir) / "cache"
+
+    if explicit_date:
+        query_date = explicit_date
+    else:
+        query_date = (date.today() + timedelta(days=days_ahead)).strftime('%Y-%m-%d')
     
     print("Loading stops...")
     stops = load_stops(work_dir)
@@ -307,6 +339,7 @@ def main():
         stops,
         cache_dir=cache_dir,
         use_cache=use_cache,
+        query_date=query_date,
     )
     
     print("Writing GTFS files...")
