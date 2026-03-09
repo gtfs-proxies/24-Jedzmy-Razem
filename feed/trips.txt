@@ -1,13 +1,21 @@
 ﻿route_id,service_id,trip_id,trip_headsign,direction_id
-4,DAILY,35321733,Jaworznik Kościół,0
-4,DAILY,35321734,Jaworznik Kościół,0
-4,DAILY,35321735,Jaworznik Kościół,0
-4,DAILY,35321736,Jaworznik Kościół,0
-4,DAILY,35321737,Jaworznik Kościół,0
-4,DAILY,35321738,Jaworznik Kościół,0
-4,DAILY,35321739,Sikorka Pętla,0
-4,DAILY,35321740,Sikorka Pętla,0
-4,DAILY,35321741,Sikorka Pętla,0
-4,DAILY,35321742,Sikorka Pętla,0
-4,DAILY,35321743,Sikorka Pętla,0
-4,DAILY,35321744,Sikorka Pętla,0
+4,DAILY,35321679,Plac Dworcowy I,0
+4,DAILY,35321680,Jaworznik Kościół,0
+4,DAILY,35321681,Jaworznik Kościół,0
+4,DAILY,35321682,Jaworznik Kościół,0
+4,DAILY,35321683,Jaworznik Kościół,0
+4,DAILY,35321684,Jaworznik Kościół,0
+4,DAILY,35321685,Plac Dworcowy I,0
+4,DAILY,35321686,Jaworznik Kościół,0
+4,DAILY,35321687,Rynek Mrzygłód,0
+4,DAILY,35321688,Jaworznik Kościół,0
+4,DAILY,35321689,Sikorka Pętla,0
+4,DAILY,35321690,Plac Dworcowy I,0
+4,DAILY,35321691,Sikorka Pętla,0
+4,DAILY,35321692,Sikorka Pętla,0
+4,DAILY,35321693,Sikorka Pętla,0
+4,DAILY,35321694,Sikorka Pętla,0
+4,DAILY,35321695,Sikorka Pętla,0
+4,DAILY,35321696,Sikorka Pętla,0
+4,DAILY,35321697,Sikorka Pętla,0
+4,DAILY,35321698,Sikorka Pętla,0
