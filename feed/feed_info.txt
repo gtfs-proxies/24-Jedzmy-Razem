@@ -1,2 +1,2 @@
 ﻿feed_publisher_name,feed_publisher_url,feed_lang,feed_version
-GTFS Proxies (unofficial),https://github.com/gtfs-proxies/gtfs-proxies-org,pl,20260602
+GTFS Proxies (unofficial),https://github.com/gtfs-proxies/gtfs-proxies-org,pl,20260603
