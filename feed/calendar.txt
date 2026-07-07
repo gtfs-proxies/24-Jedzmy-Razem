@@ -1,2 +1,2 @@
 ﻿service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
-DAILY,1,1,1,1,1,1,1,20260706,20261004
+DAILY,1,1,1,1,1,1,1,20260707,20261005
