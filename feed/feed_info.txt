@@ -1,2 +1,2 @@
-﻿feed_publisher_name,feed_publisher_url,feed_lang,feed_version
-GTFS Proxies (unofficial),https://github.com/gtfs-proxies/gtfs-proxies-org,pl,20261217
+feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version
+GTFS Proxies (unofficial),https://github.com/gtfs-proxies/24-Jedzmy-Razem,pl,20260901,20270831,20261123
