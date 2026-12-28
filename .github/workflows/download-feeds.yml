@@ -8,9 +8,14 @@ on:
   schedule:
     # * is a special character in YAML so you have to quote this string
     - cron: '15 2 * * *'
+  workflow_dispatch:
 
 env:
   FEED_NAME: "24-Jedzmy-Razem"
+
+# Never crawl twice at the same time
+concurrency:
+  group: download-feeds
 
 jobs:
   download:
@@ -30,9 +35,40 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Download GTFS feeds (API scraping)
+      # Pages are only downloaded again when the timetable of a line changes
+      - name: Restore page cache
+        id: page-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/${{ env.FEED_NAME }}/cache
+          key: trasownik-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: trasownik-
+
+      # Spares the site a crawl of many hours when GitHub has deleted the cache.
+      # The draft release is only visible to people with write access.
+      - name: Load saved pages if there is no cache
+        if: steps.page-cache.outputs.cache-matched-key == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/$FEED_NAME
+          if gh release download page-cache --pattern page-cache.tar.zst --dir /tmp/$FEED_NAME; then
+            tar --zstd -xf /tmp/$FEED_NAME/page-cache.tar.zst -C /tmp/$FEED_NAME
+          else
+            echo "::warning::No saved pages found, starting a full crawl"
+          fi
+
+      - name: Download GTFS feeds (scraping)
         id: download
         run: bash download.sh
+
+      # Also after a failure, so that the next run continues where this one stopped
+      - name: Save page cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/${{ env.FEED_NAME }}/cache
+          key: trasownik-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Get current date
         id: date
