@@ -5,12 +5,26 @@ FEED_NAME="24-Jedzmy-Razem"
 WORK_DIR="/tmp/$FEED_NAME"
 # Stay below the 6 hour limit of GitHub Actions. The next run continues from the cache.
 MAX_MINUTES="${MAX_MINUTES:-300}"
+# Update both together; the checksum is published next to the script
+TRASOWNIK_VERSION="v0.1.0"
+TRASOWNIK_SHA256="deb08995041a50ccc1178b802eff0fd2396c64697a8cee81e81e60b6b7a171d4"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$WORK_DIR" "$SCRIPT_DIR/feed"
 
-echo "Building GTFS from trasownik.net..."
+# TRASOWNIK=path/to/trasownik.py runs a local copy instead
+if [ -z "$TRASOWNIK" ]; then
+    echo "Downloading trasownik-gtfs $TRASOWNIK_VERSION..."
+    TRASOWNIK="$WORK_DIR/trasownik.py"
+    curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+        "https://github.com/gtfs-proxies/trasownik-gtfs/releases/download/$TRASOWNIK_VERSION/trasownik.py" \
+        -o "$TRASOWNIK"
+    echo "$TRASOWNIK_SHA256  $TRASOWNIK" | sha256sum --check
+fi
+
+echo "Building GTFS..."
 rm -rf "$WORK_DIR/gtfs"
-python3 -u "$SCRIPT_DIR/trasownik.py" --max-minutes "$MAX_MINUTES" "$WORK_DIR"
+python3 -u "$TRASOWNIK" --max-minutes "$MAX_MINUTES" "$@" "$SCRIPT_DIR/trasownik.toml" "$WORK_DIR"
 
 echo "Moving GTFS files to feed directory..."
 cd "$SCRIPT_DIR"
