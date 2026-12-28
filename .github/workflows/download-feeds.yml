@@ -112,3 +112,98 @@ jobs:
           asset_path: ./${{ env.FEED_NAME }}.zip
           asset_name: ${{ env.FEED_NAME }}.zip
           asset_content_type: application/zip
+
+      # The steps below run until the latest release has its experimental file. If one of them
+      # fails, the normal feed is already published, and the next run tries again.
+      - name: Check if the latest release has the experimental feed
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName --jq '.tagName')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qxF "$FEED_NAME-osm-experimental.zip" <<< "$ASSETS"; then
+            echo "Release $TAG already has it"
+          else
+            echo "incomplete=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install gtfs-feed-builder
+        if: steps.release.outputs.incomplete == 'true'
+        env:
+          # Update both together; the checksum is published next to the binary.
+          BUILDER_VERSION: v0.5.0
+          BUILDER_SHA256: 17f18e2b2bcb6c374594ede4761e494de047c1969fe51f608c6b799741ced708
+        run: |
+          BUILDER="/tmp/$FEED_NAME/gtfs-feed-builder"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://github.com/gtfs-proxies/gtfs-feed-builder/releases/download/$BUILDER_VERSION/gtfs-feed-builder-x86_64-linux" \
+            -o "$BUILDER"
+          echo "$BUILDER_SHA256  $BUILDER" | sha256sum --check
+          chmod +x "$BUILDER"
+
+      - name: Download OpenStreetMap
+        id: osm
+        if: steps.release.outputs.incomplete == 'true'
+        timeout-minutes: 15
+        run: |
+          EXTRACT="/tmp/$FEED_NAME/slaskie.osm.pbf"
+          # Wait up to four minutes in total if the server refuses connections.
+          RETRY=(--retry 8 --retry-all-errors)
+          # "latest" redirects to a dated file, which has a checksum of its own.
+          URL=$(curl --fail --silent --show-error --location "${RETRY[@]}" --max-time 600 \
+            --output "$EXTRACT" --write-out '%{url_effective}' \
+            https://download.geofabrik.de/europe/poland/slaskie-latest.osm.pbf)
+          MD5=$(curl --fail --silent --show-error --location "${RETRY[@]}" --max-time 60 "$URL.md5")
+          echo "${MD5%% *}  $EXTRACT" | md5sum --check
+          echo "extract=$EXTRACT" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$URL")" >> "$GITHUB_OUTPUT"
+
+      # From the published feed, so that both files of a release have the same trips and dates.
+      - name: Build the experimental feed
+        if: steps.release.outputs.incomplete == 'true'
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          EXTRACT: ${{ steps.osm.outputs.extract }}
+        run: |
+          mkdir -p "/tmp/$FEED_NAME/original" "/tmp/$FEED_NAME/release"
+          gh release download "$TAG" --pattern "$FEED_NAME.zip" --dir "/tmp/$FEED_NAME/original"
+          REPORT="/tmp/$FEED_NAME/report-osm-experimental.json"
+          # Keeps all past dates of the school year, like the normal feed.
+          "/tmp/$FEED_NAME/gtfs-feed-builder" --config feed.toml \
+            --output "/tmp/$FEED_NAME/release/$FEED_NAME-osm-experimental.zip" \
+            --feed-version "$TAG" --keep-past-days 366 --require-days 1 \
+            --report "$REPORT" --osm "$EXTRACT" "/tmp/$FEED_NAME/original/$FEED_NAME.zip"
+          jq '.bus' "$REPORT"
+          jq -r '.warnings[] | "::warning::\(.)"' "$REPORT"
+
+      - name: Save the experimental build report
+        if: steps.release.outputs.incomplete == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report-osm-experimental
+          path: /tmp/${{ env.FEED_NAME }}/report-osm-experimental.json
+
+      # The experimental feed is not published if its trips differ from the normal one.
+      - name: Compare the experimental feed with the normal one
+        if: steps.release.outputs.incomplete == 'true'
+        env:
+          EXTRACT_NAME: ${{ steps.osm.outputs.name }}
+        shell: bash # with pipefail, so that tail does not hide a failure
+        run: |
+          printf '### Experimental feed with shapes from %s\n\n' "$EXTRACT_NAME" >> "$GITHUB_STEP_SUMMARY"
+          python3 compare-feeds.py --from 2000-01-01 "/tmp/$FEED_NAME/original" \
+            experimental="/tmp/$FEED_NAME/release/$FEED_NAME-osm-experimental.zip" |
+            tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Add the experimental feed to the release
+        if: steps.release.outputs.incomplete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          ARCHIVE="/tmp/$FEED_NAME/release/$FEED_NAME-osm-experimental.zip"
+          gh release upload "$TAG" "$ARCHIVE#Experimental: shapes follow OpenStreetMap"

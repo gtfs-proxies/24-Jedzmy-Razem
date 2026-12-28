@@ -1,0 +1,17 @@
+# Rules for gtfs-feed-builder, which adds shapes from OpenStreetMap to the experimental feed.
+
+[feed_info]
+publisher_name = "GTFS Proxies (Jedźmy Razem)"
+publisher_url = "https://github.com/gtfs-proxies"
+lang = "pl"
+contact_url = "https://github.com/gtfs-proxies/24-Jedzmy-Razem"
+
+[[attribution]]
+organization_name = "Związek Powiatowo-Gminny „Jedźmy razem!”"
+url = "http://jedzmyrazem.trasownik.net/"
+producer = true
+authority = true
+
+[[attribution]]
+organization_name = "GTFS Proxies"
+url = "https://github.com/gtfs-proxies"
