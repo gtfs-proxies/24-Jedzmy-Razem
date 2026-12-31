@@ -6,8 +6,8 @@ WORK_DIR="/tmp/$FEED_NAME"
 # Stay below the 6 hour limit of GitHub Actions. The next run continues from the cache.
 MAX_MINUTES="${MAX_MINUTES:-300}"
 # Update both together; the checksum is published next to the script
-TRASOWNIK_VERSION="v0.1.0"
-TRASOWNIK_SHA256="deb08995041a50ccc1178b802eff0fd2396c64697a8cee81e81e60b6b7a171d4"
+TRASOWNIK_VERSION="v0.3.0"
+TRASOWNIK_SHA256="9ad5ebc9f9e9c0b290a25741e04a84fd17197053641f656f884e4f96969bfb4c"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$WORK_DIR" "$SCRIPT_DIR/feed"

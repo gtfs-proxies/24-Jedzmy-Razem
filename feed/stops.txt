@@ -1,6 +1,5 @@
 stop_id,stop_code,stop_name,stop_lat,stop_lon
 1,01,Partyzantów Przychodnia zdrowia,50.56406328769685,19.359744225097675
-2,01,Plac Dworcowy I,50.5747067,19.328956
 3,02,3 Maja MDK,50.5775341,19.3342849
 4,01,3 Maja MDK,50.5775426,19.334419
 5,02,PCK Urząd Miasta,50.5762376,19.3308864
@@ -213,7 +212,7 @@ stop_id,stop_code,stop_name,stop_lat,stop_lon
 265,,Żarki (Olesiów),50.6172626,19.3603813
 266,,Kotowice Zamkowa,50.5963288,19.4525537
 267,,Mirów I,50.6148496,19.4680032
-268,,Łutowiec,50.62617635096271,19.45229617128907
+268,,Łutowiec,50.6226,19.4709
 269,,Niegowa II,50.6416264,19.4821233
 270,,Niegowa III,50.6401447,19.4927111
 271,,Mzurów I,50.6589006,19.5006567
@@ -267,7 +266,7 @@ stop_id,stop_code,stop_name,stop_lat,stop_lon
 324,,Czatachowa,50.6600032,19.3826148
 325,,Suliszowice Zastudnie,50.6731554,19.372004
 326,,Suliszowice Wieś,50.6732642,19.3578848
-327,,Suliszowice Podlesie,50.6789753,19.347156
+327,,Suliszowice Podlesie,50.6792,19.3533
 328,,Wysoka Lelowska ul. Częstochowska I,50.6339233,19.3411335
 329,,Wysoka Lelowska ul. Częstochowska II,50.6383327,19.33122
 330,,Ostrów I,50.6489572,19.2898489
@@ -637,9 +636,6 @@ stop_id,stop_code,stop_name,stop_lat,stop_lon
 788,,"Zawada Pilicka, Hotel Amazonka",50.59660503365174,19.71200333308057
 789,,"Zawada Pilicka, Posesja 19",50.61661697628587,19.705895355074055
 790,,"Zawadka, Posesja 31",50.62288034819257,19.731421695797486
-791,158,"Zawiercie, 11 Listopada I",50.4923165,19.4193899
-792,60,"Zawiercie, 11 Listopada II",50.4971622,19.4125949
-793,61,"Zawiercie, 11 Listopada II",50.49707283109655,19.413009425242144
 794,162,"Zawiercie, Blanowska Pętla",50.511535,19.457098
 795,167,"Zawiercie, Blanowska I",50.4914581,19.4245162
 796,168,"Zawiercie, Blanowska I",50.4918252082293,19.424351086793614

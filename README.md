@@ -11,6 +11,7 @@ Unofficial GTFS feed for the buses of Związek Powiatowo-Gminny „Jedźmy razem
 - The site does not publish the routes, only the stops. The shapes are the most likely way between them, so some take the wrong road.
 - It is an experiment and may change or disappear.
 - It is added to a release a few minutes after the normal feed. If it could not be built, the link above does not work until a later run adds it.
+- It is built again every day. If a change in OpenStreetMap changes it, the file in the latest release is replaced. Its `feed_version` stays the same then.
 - Its shapes are data from OpenStreetMap contributors under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The normal feed has no data from OpenStreetMap.
 
 ## How it works
@@ -25,6 +26,14 @@ For the experimental feed, the workflow takes the published feed and the current
 
 Both tools are pinned by version and checksum: the scraper in `download.sh`, the builder in the workflow. To update one, change both values.
 
+### Corrections
+
+The timetables ignore some of the operator's [notices](http://jedzmyrazem.trasownik.net/komunikaty.html), and the stop map has mistakes. `closed_stops` and `positions` in `trasownik.toml` correct them. They were checked against the positions of buses from 28 to 30 December 2026:
+
+- **Plac Dworcowy in Myszków** has been closed since 14 April 2026. Trips call at 3 Maja MDK instead. Line 281 keeps it, because it is not certain where its buses stop.
+- **11 Listopada I and II in Zawiercie** have not been served since 20 July 2026, because of a detour. Lines 282, 284 and 285 leave them out.
+- **Łutowiec and Suliszowice Podlesie** are 1.4 km and 430 m away from where the map has them.
+
 ## Usage
 
 Python 3.11 or newer and curl are enough.
@@ -38,6 +47,7 @@ TRASOWNIK=../trasownik-gtfs/trasownik.py ./download.sh  # with a local copy of t
 ## Maintenance
 
 - **Every summer:** update trasownik-gtfs to a version with the next school year. Some trips only run on school days. The script stops working 14 days before the last year it knows ends.
+- **Corrections:** remove a stop from `closed_stops` when a notice says that it is open again. The scraper does not read the notices.
 - **Unknown wording:** add new day types and footnotes to `trasownik.toml`. The README of trasownik-gtfs explains the values.
 
 ## Limitations
