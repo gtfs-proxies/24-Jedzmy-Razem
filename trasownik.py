@@ -86,6 +86,24 @@ INFO_NOTE = re.compile(r"kurs (do|przez|z pominięciem|od|z)\b|od .+ kursuje (da
                        r"|[Nn]a przystanku .+ możliwość przesiadki |Uwaga! Odjazdy ze stanowiska "
                        r"|w piątki kurs do: |możliwość dojazdu do ")
 
+# Corrections of the site, by stop_id. Remove them when they are no longer needed, see README.md.
+# Stops that the map shows in the wrong place, with the position where buses were seen
+POSITIONS = {
+    "268": (50.6226, 19.4709),  # Łutowiec: between its two poles on the road that line 11 takes, 1.4 km away
+    "327": (50.6792, 19.3533),  # Suliszowice Podlesie: where line 15 waits before it leaves, 440 m away
+}
+# Stops that are closed until further notice, although the timetables still have them. Buses use
+# another stop: the first one where a trip starts, otherwise the second. None means no other stop.
+CLOSED_STOPS = {
+    "2": ("3", "4"),  # Plac Dworcowy I in Myszków, since 2026-04-14: 3 Maja MDK
+    "255": ("3", "4"),  # Plac Dworcowy II
+    "791": None,  # Zawiercie, 11 Listopada I, since 2026-07-20: detour by Andersa and Szeroka
+    "792": None,  # Zawiercie, 11 Listopada II
+    "793": None,  # Zawiercie, 11 Listopada II
+}
+# Not certain where this line stops in Myszków: its buses were hardly seen at 3 Maja MDK
+LINES_WITHOUT_CLOSURES = {"281"}
+
 
 class ScrapeError(Exception):
     """The site returned something this script cannot safely interpret."""
@@ -376,6 +394,12 @@ def load_poles(page):
         raise ScrapeError("no stops found on the map page")
     by_pole, by_place = defaultdict(list), defaultdict(list)
     for marker in json.loads(match.group(1)).values():
+        if marker["id_s"] in POSITIONS:
+            lat, lng = map(str, POSITIONS[marker["id_s"]])
+            moved = distance(marker, {"lat": lat, "lng": lng})
+            print(f"  Moving {marker['name']} by {moved:.0f} m"
+                  + (", the map may be right now: check POSITIONS" if moved < 200 else ""))
+            marker |= {"lat": lat, "lng": lng}
         by_pole[marker["id_p"], marker["nr"]].append(marker)
         by_place[marker["id_p"]].append(marker)
     return by_pole, by_place
@@ -499,6 +523,22 @@ def variants(trip, stops):
         yield trip["excluded"], keys, times
 
 
+def avoid_closed_stops(times, line):
+    """Move calls at closed stops to the stop that buses use instead, or leave them out if there is
+    none or if the trip calls there right before or after anyway."""
+    if line in LINES_WITHOUT_CLOSURES:
+        return times
+    result = []
+    for i, (number, stop_id, seconds) in enumerate(times):
+        if stop_id in CLOSED_STOPS:
+            others = CLOSED_STOPS[stop_id]
+            if not others or any(neighbour in others for _, neighbour, _ in times[max(i - 1, 0):i + 2]):
+                continue
+            stop_id = others[0 if i == 0 else 1]
+        result.append((number, stop_id, seconds))
+    return result
+
+
 def to_seconds(times, label):
     """Convert [(stop_id, clock)] to [(sequence, stop_id, seconds)], continuing past midnight."""
     result, previous = [], None
@@ -546,6 +586,7 @@ def build_feed(site, wanted, gtfs_dir):
     if not versions:
         raise ScrapeError("no lines found")
     by_pole, by_place = load_poles(site.get("mapa.html", versioned=False))
+    markers = {marker["id_s"]: marker for place in by_place.values() for marker in place}
 
     stops, routes, trip_rows, time_rows, services = {}, {}, [], [], {}
     problems = []
@@ -568,6 +609,10 @@ def build_feed(site, wanted, gtfs_dir):
                         "route_long_name": f"Linia {line}", "route_type": "3"}
         for (direction, number), trip in sorted(trips.items()):
             for excluded, only, times in variants(trip, stops):
+                times = avoid_closed_stops(times, line)
+                for _, stop_id, _ in times:
+                    if stop_id not in stops:
+                        stops[stop_id] = stop_row(markers[stop_id], markers[stop_id]["name"])
                 keys = [f"x{key}" for key in sorted(excluded)] + [f"only{key}" for key in sorted(only or ())]
                 service_id = "-".join([trip["service"], f"{first_day:%Y%m%d}", *keys])
                 if service_id not in services:
@@ -586,6 +631,8 @@ def build_feed(site, wanted, gtfs_dir):
     if problems:
         raise ScrapeError(f"no feed written, problems with lines: {', '.join(problems)}")
 
+    for stop_id in CLOSED_STOPS.keys() - {row["stop_id"] for row in time_rows}:
+        stops.pop(stop_id, None)
     date_rows = [{"service_id": service_id, "date": f"{day:%Y%m%d}", "exception_type": "1"}
                  for service_id, days in sorted(services.items()) for day in days]
 
