@@ -23,6 +23,14 @@ The site asks for 10 seconds between requests. Pages are cached, and a line is o
 
 For the experimental feed, the workflow takes the published feed and the current extract of Śląskie from [Geofabrik](https://download.geofabrik.de/europe/poland/slaskie.html). [gtfs-feed-builder](https://github.com/gtfs-proxies/gtfs-feed-builder) finds the way from stop to stop, with the settings in `feed.toml`. `compare-feeds.py` then checks that no trip has changed. The builder is pinned by version and checksum in the workflow. To update it, change both.
 
+### Corrections
+
+The timetables ignore some of the operator's [notices](http://jedzmyrazem.trasownik.net/komunikaty.html), and the stop map has mistakes. `CLOSED_STOPS` and `POSITIONS` in `trasownik.py` correct them. They were checked against the positions of buses from 28 to 30 December 2026:
+
+- **Plac Dworcowy in Myszków** has been closed since 14 April 2026. Trips call at 3 Maja MDK instead. Line 281 keeps it, because it is not certain where its buses stop.
+- **11 Listopada I and II in Zawiercie** have not been served since 20 July 2026, because of a detour. Lines 282, 284 and 285 leave them out.
+- **Łutowiec and Suliszowice Podlesie** are 1.4 km and 430 m away from where the map has them.
+
 ## Usage
 
 Python 3 is enough, there are no other dependencies.
@@ -36,6 +44,7 @@ python3 trasownik.py --offline /tmp/test         # cached pages only
 ## Maintenance
 
 - **Every summer:** update `SCHOOL_BREAKS` and `SUMMER_BREAK` for the next school year, and move `SCHOOL_CALENDAR_START` and `SCHOOL_CALENDAR_END` in `trasownik.py`. Some trips only run on school days. The script stops working 14 days before the calendar ends.
+- **Corrections:** remove a stop from `CLOSED_STOPS` when a notice says that it is open again. The script does not read the notices.
 - **Unknown wording:** add new day types to `DAY_TYPES`, and new footnotes to `INFO_NOTE` or `parse_note`.
 
 ## Limitations
