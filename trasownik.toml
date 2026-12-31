@@ -1,0 +1,54 @@
+# Settings for https://github.com/gtfs-proxies/trasownik-gtfs, whose README explains them
+
+url = "http://jedzmyrazem.trasownik.net"
+voivodeship = "24"
+publisher_url = "https://github.com/gtfs-proxies/24-Jedzmy-Razem"
+agency_id = "JR"
+agency_name = "Jedźmy Razem"
+
+# Footnotes that do not change when a trip runs: connections to other lines or trips and transfer
+# hints. "On Fridays to ..." (line 222) is a connection: the Friday part is a trip of its own.
+info_notes = [
+    'od .+ kursuje (dalej )?do\b',
+    '[Nn]a przystanku .+ możliwość przesiadki ',
+    'Uwaga! Odjazdy ze stanowiska ',
+    'w piątki kurs do: ',
+    'możliwość dojazdu do ',
+]
+
+[day_types]
+"Od poniedziałku do piątku (oprócz świąt)" = "WEEKDAY"
+"Od poniedziałku do piątku - poza okresem wakacji letnich (oprócz świąt)" = "WEEKDAY.TERM"
+"Od poniedziałku do piątku - w okresie wakacji letnich (oprócz świąt)" = "WEEKDAY.VACATION"
+"Od poniedziałku do piątku - w dni nauki szkolnej (oprócz świąt)" = "SCHOOL"
+"Od poniedziałku do piątku - w dni nauki szkolnej" = "SCHOOL"
+"Od poniedziałku do piątku - w dni wolne od nauki szkolnej (oprócz świąt)" = "NONSCHOOL"
+# Assumed not to run on public holidays either, as these lines do not even exclude 25 December
+"Od poniedziałku do piątku - w dni wolne od nauki szkolnej" = "NONSCHOOL"
+"Soboty (oprócz świąt)" = "SATURDAY"
+"Soboty - w okresie października do kwietnia (oprócz świąt)" = "SATURDAY.OCTAPR"
+"Soboty - w maju i we wrześniu (oprócz świąt)" = "SATURDAY.MAYSEP"
+"Soboty - w czerwcu, lipcu i sierpniu (oprócz świąt)" = "SATURDAY.JUNAUG"
+"Niedziele i święta" = "SUNDAY"
+"Niedziele i święta - w okresie od października do kwietnia" = "SUNDAY.OCTAPR"
+"Niedziele i święta - w maju i we wrześniu" = "SUNDAY.MAYSEP"
+"Niedziele i święta - w czerwcu, lipcu i sierpniu" = "SUNDAY.JUNAUG"
+"Soboty, niedziele i święta" = "WEEKEND"
+
+# Corrections of the site, by stop_id. Remove them when they are no longer needed, see README.md.
+# Stops that the map shows in the wrong place, with the position where buses were seen
+[positions]
+"268" = [50.6226, 19.4709]  # Łutowiec: between its two poles on the road that line 11 takes, 1.4 km away
+"327" = [50.6792, 19.3533]  # Suliszowice Podlesie: where line 15 waits before it leaves, 440 m away
+
+# Plac Dworcowy I and II in Myszków, since 2026-04-14: buses use 3 Maja MDK. Not certain for line
+# 281, whose buses were hardly seen there.
+[[closed_stops]]
+stop_ids = ["2", "255"]
+instead = "4"
+instead_at_start = "3"
+except_lines = ["281"]
+
+# 11 Listopada I and II in Zawiercie, since 2026-07-20: detour by Andersa and Szeroka
+[[closed_stops]]
+stop_ids = ["791", "792", "793"]

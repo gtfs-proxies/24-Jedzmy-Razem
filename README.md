@@ -16,17 +16,19 @@ Unofficial GTFS feed for the buses of Związek Powiatowo-Gminny „Jedźmy razem
 
 ## How it works
 
-`trasownik.py` reads the line, stop and trip pages and rebuilds every trip. Each trip is read twice, from the stop pages and from its own page, and both must agree.
+[trasownik-gtfs](https://github.com/gtfs-proxies/trasownik-gtfs) reads the line, stop and trip pages and rebuilds every trip, with the settings in `trasownik.toml`. Each trip is read twice, from the stop pages and from its own page, and both must agree.
 
 If the script finds anything it does not recognise, such as a new footnote or day type, it lists the problems and writes no feed. The last published feed then stays in place.
 
 The site asks for 10 seconds between requests. Pages are cached, and a line is only downloaded again when the date of its timetable changes, so most runs need two requests. A run without a cache takes many hours. It stops after `MAX_MINUTES` (300 by default) and the next run continues from the cache. To avoid that, the workflow first looks for saved pages in the draft release `page-cache`.
 
-For the experimental feed, the workflow takes the published feed and the current extract of Śląskie from [Geofabrik](https://download.geofabrik.de/europe/poland/slaskie.html). [gtfs-feed-builder](https://github.com/gtfs-proxies/gtfs-feed-builder) finds the way from stop to stop, with the settings in `feed.toml`. `compare-feeds.py` then checks that no trip has changed. The builder is pinned by version and checksum in the workflow. To update it, change both.
+For the experimental feed, the workflow takes the published feed and the current extract of Śląskie from [Geofabrik](https://download.geofabrik.de/europe/poland/slaskie.html). [gtfs-feed-builder](https://github.com/gtfs-proxies/gtfs-feed-builder) finds the way from stop to stop, with the settings in `feed.toml`. `compare-feeds.py` then checks that no trip has changed.
+
+Both tools are pinned by version and checksum: the scraper in `download.sh`, the builder in the workflow. To update one, change both values.
 
 ### Corrections
 
-The timetables ignore some of the operator's [notices](http://jedzmyrazem.trasownik.net/komunikaty.html), and the stop map has mistakes. `CLOSED_STOPS` and `POSITIONS` in `trasownik.py` correct them. They were checked against the positions of buses from 28 to 30 December 2026:
+The timetables ignore some of the operator's [notices](http://jedzmyrazem.trasownik.net/komunikaty.html), and the stop map has mistakes. `closed_stops` and `positions` in `trasownik.toml` correct them. They were checked against the positions of buses from 28 to 30 December 2026:
 
 - **Plac Dworcowy in Myszków** has been closed since 14 April 2026. Trips call at 3 Maja MDK instead. Line 281 keeps it, because it is not certain where its buses stop.
 - **11 Listopada I and II in Zawiercie** have not been served since 20 July 2026, because of a detour. Lines 282, 284 and 285 leave them out.
@@ -34,19 +36,19 @@ The timetables ignore some of the operator's [notices](http://jedzmyrazem.trasow
 
 ## Usage
 
-Python 3 is enough, there are no other dependencies.
+Python 3.11 or newer and curl are enough.
 
 ```bash
-./download.sh                                    # all lines, into feed/
-python3 trasownik.py --lines 1,4 /tmp/test       # some lines, into /tmp/test/gtfs
-python3 trasownik.py --offline /tmp/test         # cached pages only
+./download.sh                                           # all lines, into feed/
+./download.sh --offline                                 # cached pages only
+TRASOWNIK=../trasownik-gtfs/trasownik.py ./download.sh  # with a local copy of the scraper
 ```
 
 ## Maintenance
 
-- **Every summer:** update `SCHOOL_BREAKS` and `SUMMER_BREAK` for the next school year, and move `SCHOOL_CALENDAR_START` and `SCHOOL_CALENDAR_END` in `trasownik.py`. Some trips only run on school days. The script stops working 14 days before the calendar ends.
-- **Corrections:** remove a stop from `CLOSED_STOPS` when a notice says that it is open again. The script does not read the notices.
-- **Unknown wording:** add new day types to `DAY_TYPES`, and new footnotes to `INFO_NOTE` or `parse_note`.
+- **Every summer:** update trasownik-gtfs to a version with the next school year. Some trips only run on school days. The script stops working 14 days before the last year it knows ends.
+- **Corrections:** remove a stop from `closed_stops` when a notice says that it is open again. The scraper does not read the notices.
+- **Unknown wording:** add new day types and footnotes to `trasownik.toml`. The README of trasownik-gtfs explains the values.
 
 ## Limitations
 
