@@ -22,9 +22,23 @@ if [ -z "$TRASOWNIK" ]; then
     echo "$TRASOWNIK_SHA256  $TRASOWNIK" | sha256sum --check
 fi
 
+# These only print something and build no feed
+for ARG in "$@"; do
+    case "$ARG" in
+        -h | --help | --version) exec python3 "$TRASOWNIK" "$ARG" ;;
+    esac
+done
+
 echo "Building GTFS..."
 rm -rf "$WORK_DIR/gtfs"
 python3 -u "$TRASOWNIK" --max-minutes "$MAX_MINUTES" "$@" "$SCRIPT_DIR/trasownik.toml" "$WORK_DIR"
+
+for FILE in agency stops routes trips stop_times calendar_dates feed_info; do
+    if [ ! -s "$WORK_DIR/gtfs/$FILE.txt" ]; then
+        echo "ERROR: $FILE.txt was not built, feed/ stays as it is" >&2
+        exit 1
+    fi
+done
 
 echo "Moving GTFS files to feed directory..."
 cd "$SCRIPT_DIR"
