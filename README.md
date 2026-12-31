@@ -11,6 +11,7 @@ Unofficial GTFS feed for the buses of Związek Powiatowo-Gminny „Jedźmy razem
 - The site does not publish the routes, only the stops. The shapes are the most likely way between them, so some take the wrong road.
 - It is an experiment and may change or disappear.
 - It is added to a release a few minutes after the normal feed. If it could not be built, the link above does not work until a later run adds it.
+- It is built again every day. If a change in OpenStreetMap changes it, the file in the latest release is replaced. Its `feed_version` stays the same then.
 - Its shapes are data from OpenStreetMap contributors under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The normal feed has no data from OpenStreetMap.
 
 ## How it works
